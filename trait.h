@@ -1,3 +1,36 @@
+/* Optional signature hooks for parameterized traits.
+ *
+ * By default c-trait looks up <TraitName>Signature by pasting the trait name.
+ * A generic trait template can instead define TraitSignature, ImplSignature,
+ * or TraitImplSignature to route trait/impl/dispatch signature lookups through
+ * one shared signature macro.  That macro can depend on template parameters
+ * (for example, `IntoSignature(Self, T)`), so one trait template can produce
+ * distinct concrete traits such as Into_int and Into_float.
+ *
+ * Hooks receive the concrete trait name explicitly so they also work inside
+ * the SD selection loops.  They are re-evaluated on every include of this
+ * header, so one translation unit can mix ordinary and generic traits. */
+#define ___TRAIT_SIG_DEFAULT_(Name, Tuple) ___TRAIT_PASTE(Name, Signature)(Tuple)
+#define ___TRAIT_SIG_DEFAULT(Name, Tuple) ___TRAIT_SIG_DEFAULT_(Name, Tuple)
+
+#undef ___TRAIT_SIG_Trait
+#ifdef TraitSignature
+#define ___TRAIT_SIG_Trait(Name, Tuple) TraitSignature(Tuple)
+#else
+#define ___TRAIT_SIG_Trait(Name, Tuple) ___TRAIT_SIG_DEFAULT(Name, Tuple)
+#endif
+#undef ___TRAIT_SIG_Impl
+#ifdef ImplSignature
+#define ___TRAIT_SIG_Impl(Name, Tuple) ImplSignature(Tuple)
+#else
+#define ___TRAIT_SIG_Impl(Name, Tuple) ___TRAIT_SIG_DEFAULT(Name, Tuple)
+#endif
+#undef ___TRAIT_SIG_TraitImpl
+#ifdef TraitImplSignature
+#define ___TRAIT_SIG_TraitImpl(Name, Tuple) TraitImplSignature(Tuple)
+#else
+#define ___TRAIT_SIG_TraitImpl(Name, Tuple) ___TRAIT_SIG_DEFAULT(Name, Tuple)
+#endif
 // Auto-impl: second #include "trait.h" triggers ___TRAIT_IMPL()/cleanup
 #ifdef For
 #ifdef Impl
@@ -524,7 +557,7 @@ ___TRAIT_DYNSD_EMIT(___TRAIT_DYNSD_SELECT(___TRAIT_DYNSD_PASS, Impl))
 // so that $() resolves to the correct wrapper at compile time.  The actual
 // function bodies (def()) follow between the two includes.
 // ═════════════════════════════════════════════════════════════════════════════
-___TRAIT_PASTE(Impl, Signature)((Impl, FWDDECL))
+___TRAIT_SIG_Impl(Impl, (Impl, FWDDECL))
 
 // ── SD loop: emit type info + wrapper functions for $() ──────────────────
 #define ___TRAIT_SD_ACTIVE 1
@@ -548,7 +581,7 @@ ___TRAIT_PASTE(Impl, Signature)((Impl, FWDDECL))
 // ═════════════════════════════════════════════════════════════════════════════
 #undef dynamic
 #define dynamic(SelfSpec) | 1
-#if 0 ___TRAIT_PASTE(Impl, Signature)((Impl, DYN_QUERY))
+#if 0 ___TRAIT_SIG_Impl(Impl, (Impl, DYN_QUERY))
 #undef ___TRAIT_IS_STATIC_CURRENT
 #else
 #undef ___TRAIT_IS_STATIC_CURRENT
@@ -748,7 +781,7 @@ ___TRAIT_SDFL()
 // ── Enforce extends: verify base traits are implemented ─────────────────────
 // Skip for static traits (no vtable to reference for enforcement).
 #ifndef ___TRAIT_IS_STATIC_CURRENT
-___TRAIT_PASTE(Impl, Signature)((Impl, ENFORCE))
+___TRAIT_SIG_Impl(Impl, (Impl, ENFORCE))
 #endif
 
 #undef For
@@ -787,7 +820,7 @@ ___TRAIT_PASTE(Impl, Signature)((Impl, ENFORCE))
 #undef ___TRAIT_IS_STATIC_CURRENT
 #undef dynamic
 #define dynamic(SelfSpec) | 1
-#if 0 ___TRAIT_PASTE(Trait, Signature)((Trait, DYN_QUERY))
+#if 0 ___TRAIT_SIG_Trait(Trait, (Trait, DYN_QUERY))
 #else
 #define ___TRAIT_IS_STATIC_CURRENT 1
 #endif
@@ -796,7 +829,7 @@ ___TRAIT_PASTE(Impl, Signature)((Impl, ENFORCE))
 
 #ifndef ___TRAIT_IS_STATIC_CURRENT
 typedef struct {
-  ___TRAIT_TRAIT_PASTE(Trait)((Trait, FN))
+  ___TRAIT_SIG_Trait(Trait, (Trait, FN))
 } glue(Trait, _vtable);
 typedef struct {
   void *self;
@@ -810,10 +843,10 @@ typedef glue(Dyn, Trait) glue3(___trait_default_self_, Trait, _t);
 #else
 typedef void glue3(___trait_default_self_, Trait, _t);
 #endif
-___TRAIT_TRAIT_PASTE(Trait)((Trait, STAG))
-___TRAIT_TRAIT_PASTE(Trait)((Trait, CTAG))
+___TRAIT_SIG_Trait(Trait, (Trait, STAG))
+___TRAIT_SIG_Trait(Trait, (Trait, CTAG))
 typedef struct {
-  ___TRAIT_TRAIT_PASTE(Trait)((Trait, SSEL))
+  ___TRAIT_SIG_Trait(Trait, (Trait, SSEL))
 } glue(Trait, ___sel_t);
 ___TRAIT_UNUSED static ___TRAIT_CONSTEXPR glue(Trait, ___sel_t)
     Trait = {0};
@@ -1616,14 +1649,14 @@ typedef struct { char _immutable; } ___trait_const_t;
 // -----------------------------------------------------------------------------
 #define ___TRAIT_DFL()                                                             \
   ___TRAIT_UNUSED static const ___TRAIT_VTTYPE(Impl) ___TRAIT_VTNAME(For, Impl);   \
-  ___TRAIT_PASTE(Impl, Signature)((Impl, DFL))
+  ___TRAIT_SIG_Impl(Impl, (Impl, DFL))
 
 #define ___TRAIT_SDFL()                                                      \
-  ___TRAIT_PASTE(Impl, Signature)((Impl, SDFL))
+  ___TRAIT_SIG_Impl(Impl, (Impl, SDFL))
 
 #define ___TRAIT_IMPL()                                                                 \
   ___TRAIT_UNUSED static const ___TRAIT_VTTYPE(Impl)                          \
-      ___TRAIT_VTNAME(For, Impl) = {___TRAIT_PASTE(Impl, Signature)((Impl, BIND))};    \
+      ___TRAIT_VTNAME(For, Impl) = {___TRAIT_SIG_Impl(Impl, (Impl, BIND))};    \
   ___TRAIT_UNUSED static inline glue(Dyn, Impl)                                 \
       glue3(For, _as_, Impl)(For * obj) {                                      \
     return (glue(Dyn, Impl)){.self = obj, .vt = &___TRAIT_VTNAME(For, Impl)};    \
@@ -1754,7 +1787,7 @@ extern struct ERROR_type_not_impl_for_this_trait ERROR_type_not_impl_for_this_tr
 // Sentinel tuples (_STOP) are appended to safely handle out-of-range K.
 #define ___TRAIT_SD_SELECT(K, TraitImpl)                                         \
   ___TRAIT_SD_APPLY(glue(___TRAIT_MSEL_, K),                                       \
-      0 ___TRAIT_PASTE(TraitImpl, Signature)((TraitImpl, MLIST))                   \
+      0 ___TRAIT_SIG_TraitImpl(TraitImpl, (TraitImpl, MLIST))                   \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \
@@ -1781,7 +1814,7 @@ extern struct ERROR_type_not_impl_for_this_trait ERROR_type_not_impl_for_this_tr
 // -----------------------------------------------------------------------------
 #define ___TRAIT_DYNSD_SELECT(K, TraitImpl)                                       \
   ___TRAIT_SD_APPLY(glue(___TRAIT_MSEL_, K),                                       \
-      0 ___TRAIT_PASTE(TraitImpl, Signature)((TraitImpl, DMLIST))                  \
+      0 ___TRAIT_SIG_TraitImpl(TraitImpl, (TraitImpl, DMLIST))                  \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \
       , (_STOP) , (_STOP) , (_STOP) , (_STOP)                                  \

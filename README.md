@@ -85,6 +85,39 @@ DynGreet g = dyn(Greet, &p);
 $(Greet.greet, &g);  // goes through vtable
 ```
 
+### Parameterized traits
+
+A trait template can create a distinct concrete trait for each type argument.
+Define one shared signature, then route trait.h's signature lookups through it:
+
+```c
+#define CAT_I(a, b) a##b
+#define CAT(a, b) CAT_I(a, b)
+#define Into(T) CAT(Into_, T)
+
+#define IntoSignature(Self, T) \
+  required(Self, T, into)
+
+#define TraitSignature(Self)    IntoSignature(Self, T)
+#define ImplSignature(Self)     IntoSignature(Self, T)
+#define TraitImplSignature(Self) IntoSignature(Self, T)
+
+#define T int
+#define Trait Into(T)
+#include "trait.h"
+```
+
+`Into(int)` now names a real trait `Into_int`, and `Into(float)` names a
+different trait `Into_float`. No per-`T` signature macro is required. See
+`examples/e17_parameterized_trait.c` for a complete example including impls and
+`$(Into(int).into, &value)` calls.
+
+Add `dynamic(Self)` to the shared signature to make every concrete trait
+dynamic: `DynInto_int` and `DynInto_float` then erase the implementing type while
+keeping `T` as each vtable's return type. With a `Dyn(Trait)` paste helper the
+wrapper type reads parametrically as `Dyn(Into(int)) *`, while still expanding
+to the concrete `DynInto_int *`. See `examples/e19_generic_dynamic_trait.c`.
+
 ## Features
 
 | Feature | Description |
@@ -190,6 +223,9 @@ See [`examples/`](examples/) for complete, runnable demos:
 | [`e14_interleaved_impls.c`](examples/e14_interleaved_impls.c) | Interleaved dynamic and static impls |
 | [`e15_custom_dispatch.c`](examples/e15_custom_dispatch.c) | Custom dispatch spelling (`tcall`) |
 | [`e16_const_derived.c`](examples/e16_const_derived.c) | `def()` derives `const` self from `immutable(Self)` |
+| [`e17_parameterized_trait.c`](examples/e17_parameterized_trait.c) | Generic trait family via one shared signature (`Into(T)`) |
+| [`e18_generic_associated_type.c`](examples/e18_generic_associated_type.c) | Generic trait family plus a per-impl associated type (`Map(Key)` / `Map_Value`) |
+| [`e19_generic_dynamic_trait.c`](examples/e19_generic_dynamic_trait.c) | Generic trait family made dynamic (`Into(T)`, `DynInto_T`) |
 
 Build and run any example:
 
