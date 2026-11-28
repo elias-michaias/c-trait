@@ -117,6 +117,7 @@ dynamic: `DynInto_int` and `DynInto_float` then erase the implementing type whil
 keeping `T` as each vtable's return type. With a `Dyn(Trait)` paste helper the
 wrapper type reads parametrically as `Dyn(Into(int)) *`, while still expanding
 to the concrete `DynInto_int *`. See `examples/e19_generic_dynamic_trait.c`.
+Full details and constraints are in [the API reference](docs/API.md#parametric-traits).
 
 ## Features
 

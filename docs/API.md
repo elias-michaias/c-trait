@@ -6,6 +6,8 @@
 - [Default method bodies](#default-method-bodies)
 - [Trait extension (inheritance)](#trait-extension-inheritance)
 - [Parametric traits](#parametric-traits)
+  - [Generic trait families](#generic-trait-families)
+  - [Dynamic generic traits](#dynamic-generic-traits)
 - [Associated types](#associated-types)
 - [Forward declarations](#forward-declarations)
 
@@ -171,6 +173,94 @@ Traits can take additional type parameters. Each instantiation is a separate tra
 #include "trait.h"
 ```
 
+That works for a fixed set of types, but it means writing one alias macro per
+instantiation. For a reusable trait template, use the signature hooks instead.
+
+### Generic trait families
+
+c-trait normally looks up `<TraitName>Signature` by pasting the trait name. If
+you define any of `TraitSignature`, `ImplSignature`, or `TraitImplSignature`,
+those hooks are re-evaluated on every `#include "trait.h"` and replace the
+normal lookup. Every signature pass then shares one parameterized macro:
+
+```c
+#define CAT_I(a, b) a##b
+#define CAT(a, b) CAT_I(a, b)
+#define Into(T) CAT(Into_, T)
+
+#define IntoSignature(Self, T) required(Self, T, into)
+#define TraitSignature(Self)     IntoSignature(Self, T)
+#define ImplSignature(Self)      IntoSignature(Self, T)
+#define TraitImplSignature(Self) IntoSignature(Self, T)
+
+/* Into(int) and Into(Point) are distinct concrete traits. */
+#define T int
+#define Trait Into(T)
+#include "trait.h"
+#undef Trait
+#undef T
+
+#define T Point
+#define Trait Into(T)
+#include "trait.h"
+#undef Trait
+#undef T
+
+/* One impl block per (source type, target trait) pair. */
+#define T int
+#define For Foo
+#define Impl Into(T)
+  T def(into) { return self->value; }
+#include "trait.h"
+#undef Impl
+#undef For
+#undef T
+```
+
+`Foo` now implements `Into_int` but not `Into_Point`. The target type is part
+of the trait's identity, so selector types and dispatch slots are distinct for
+every `T`. See `examples/e17_parameterized_trait.c`.
+
+Rules:
+
+- Define all three hooks consistently. `TraitSignature` drives trait
+  declaration, `ImplSignature` drives impl-time passes, and
+  `TraitImplSignature` drives the static/dynamic dispatch loops.
+- `T` must be defined for every `#include "trait.h"` that expands a hook,
+  including trait declarations, impls, and `Forward` includes.
+- Concrete trait names must be single tokens, hence `CAT(Into_, T)`. For a
+  multi-token target such as `const char *`, use a typedef or a concrete alias
+  signature.
+- Hooks are global. `#undef` them before declaring ordinary traits again.
+
+### Dynamic generic traits
+
+Add `dynamic(Self)` to the shared signature and every concrete trait gets its
+own vtable and `DynInto_T` wrapper:
+
+```c
+#define IntoSignature(Self, T) dynamic(Self) required(Self, T, into)
+/* same three hooks as above */
+```
+
+The source type is erased, but `T` is still fixed in the vtable's method
+signature:
+
+```c
+#define Dyn(Trait) CAT(Dyn, Trait) /* Dyn(Into(int)) -> DynInto_int */
+
+Dyn(Into(int)) a = dyn(Into(int), &foo);
+$(Into(int).into, &a);
+
+Dyn(Into(Point)) b = dyn(Into(Point), &foo);
+Point p = $(Into(Point).into, &b);
+```
+
+See `examples/e19_generic_dynamic_trait.c`. If a generic trait is used as an
+`extends` base, add a concrete alias such as
+`#define Into_intSignature(Self) IntoSignature(Self, int)`: the base replay
+path uses the pasted name, not the hooks.
+
 ## Associated types
 
 Use preprocessor defines to specialize a trait per implementation:
@@ -198,6 +288,11 @@ Use preprocessor defines to specialize a trait per implementation:
 #include "trait.h"
 #undef Container_Item
 ```
+
+Associated types compose with generic families: the trait parameter fixes the
+trait identity, while the associated macro can differ from impl to impl. See
+`examples/e18_generic_associated_type.c` for `Map(Key)` with a per-impl
+`Map_Value`.
 
 ## Forward declarations
 
